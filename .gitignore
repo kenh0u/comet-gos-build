@@ -1,0 +1,11 @@
+# signing keys and built artifacts never belong in this repository
+*.pk8
+*.pem
+avb_pkmd.bin
+id_ed25519
+id_ed25519.pub
+os-patches/vendor/google_devices/comet/ksud/ksud
+*.ko
+*.img
+*.zip
+dist/
