@@ -1,0 +1,138 @@
+# comet-gos-build — GrapheneOS (Pixel 9 Pro Fold / comet) をカスタムカーネルでビルドするための手順と差分
+
+[comet-gos-nixos-kernel](https://github.com/kenh0u/comet-gos-nixos-kernel) のカーネルを組み込んだ GrapheneOS を、
+NixOS ホストでビルドし、relocked な `user` 端末へ Recovery の `adb sideload` で更新するまでに必要なものをまとめたリポジトリです。
+
+対象: Pixel 9 Pro Fold (`comet`), GrapheneOS `2026100600` (tag)
+
+> **検証状況**: `user` 版 `2026112603` を `flash-all.sh` (wipe + relock) で導入し、以後 Recovery からの無 wipe OTA を 3 回適用済み。
+> `verifiedbootstate=yellow`, `flash.locked=1` のまま KernelSU が full モードで動作しています。
+
+## 含まれるもの
+
+```
+build/run-build-gos.sh     GrapheneOS OS ビルドの bwrap ラッパー (build / otatools / finalize / release)
+build/build-kernel.sh      kleaf でカーネルをビルドして dist を出力
+nixos-host/                NixOS ホストで AOSP / kleaf を動かすための擬似 /bin 構築と bwrap ラッパー
+os-patches/                GrapheneOS 側に手で入れる差分
+  device/google/comet-kernels/6.1/modules.load.diff   方案 C′ (kernelsu.ko を vendor_kernel_boot へ) + USB/CAN/BT ドライバ =m
+  vendor/google_devices/comet/ksud/Android.bp         ksud を /system/bin/ksud として同梱
+  vendor/google_devices/comet/comet.mk.d/ksud.mk      PRODUCT_PACKAGES += ksud
+tools/sideload-ota.sh      relocked 端末へ OTA zip を sideload
+tools/verify-ksu.sh        端末の Verified Boot 状態と KSU の状態を出力
+```
+
+## 前提
+
+- NixOS ホスト (`bwrap`, `nix`, `adb`, `fastboot` が使えること)
+- GrapheneOS のビルドに必要なディスク容量 (ツリー + `out/` で 150GB 程度)
+- 署名鍵一式 (`keys/comet/`)。**このリポジトリには含まれません** (下記「署名鍵」参照)
+
+## 手順
+
+### 1. GrapheneOS ツリーを用意
+
+GrapheneOS の [build documentation](https://grapheneos.org/build) に従い、tag `2026100600` を checkout します。
+このタグの manifest では `vendor/google_devices/comet` は repo 管理下にありません。
+adevtool (`vendor/adevtool`, manifest で `17df3b79` に固定) で生成します。
+`vendor/google_devices/comet/adevtool-version-check.mk` が adevtool の revision を検証するため、生成に使う adevtool は manifest の物を使ってください。
+
+```bash
+mkdir -p ~/src/grapheneos && cd ~/src/grapheneos
+repo init -u https://github.com/GrapheneOS/platform_manifest.git -b tags/2026100600
+repo sync -c -j16
+# vendor/google_devices/comet を adevtool で生成 (GrapheneOS の build ドキュメント参照)
+```
+
+`vendor/google_devices/comet` は約 1.8GB の自動生成物です。
+
+### 2. カーネルをビルド
+
+[comet-gos-nixos-kernel](https://github.com/kenh0u/comet-gos-nixos-kernel) の手順に従い、パッチと KernelSU ソースを適用したツリーを用意します。
+
+```bash
+export COMET_KERNEL_TREE=/path/to/grapheneos-kernel-6.1   # aosp/ と aosp_manifest.xml を含むディレクトリ
+build/build-kernel.sh /path/to/dist
+```
+
+ビルド後、**未署名の `.ko` をこのビルドの鍵で署名します** (手順は comet-gos-nixos-kernel の
+[署名鍵の罠](https://github.com/kenh0u/comet-gos-nixos-kernel/blob/main/docs/ksud-self-restore.md) を参照。
+ビルド毎に鍵が新規生成されるため、署名前に必ず退避してください)。
+
+```bash
+# dist 内の未署名 .ko を、このビルドの scripts/sign-file と certs/signing_key で署名する
+# (退避した鍵が Image に埋め込まれていることを確認してから)
+```
+
+### 3. dist を OS ツリーへ反映
+
+```bash
+DIST=/path/to/dist
+CK=$GOS_TREE/device/google/comet-kernels/6.1/grapheneos
+cp -f "$DIST"/* "$CK"/          # dist の中身をフラットにコピー (Image.lz4, .ko, modules.load 等)
+git -C "$GOS_TREE/device/google/comet-kernels/6.1" apply \
+  "$THIS_REPO/os-patches/device/google/comet-kernels/6.1/modules.load.diff"
+```
+
+dist のコピーで `modules.load` が上書きされるため、その**後**に差分を適用します。
+`.ko` は Image と同一ビルドのもので揃えます (別ビルドの鍵で署名された物が混ざると lockdown で insmod が EPERM になります)。
+
+### 3b. OS 側に ksud を同梱
+
+`os-patches/vendor/google_devices/comet/` を OS ツリーの `vendor/google_devices/comet/` へコピーし、`comet.mk` の末尾に `PRODUCT_PACKAGES += ksud` を追記します。
+
+```bash
+V=$GOS_TREE/vendor/google_devices/comet
+cp -r os-patches/vendor/google_devices/comet/ksud "$V"/
+echo "PRODUCT_PACKAGES += ksud" >> "$V/comet.mk"
+```
+
+`ksud` バイナリは同梱していません。使用する `kernelsu.ko` と同じバージョンの公式 release から `ksud-aarch64-linux-android` を入手し、`$V/ksud/ksud` に置いてください。
+検証に使った物は `SHA-256 8614de6cdc2233c71fd0d1c64381ea10fbe6658651bae9b5a8dab4fe08e6344b` です。
+
+### 4. OS をビルド
+
+```bash
+export COMET_GOS_WORK=/path/to/work     # fakebin/ と nixld-lib/ を置くスクラッチディレクトリ
+export GOS_TREE=/path/to/grapheneos     # 手順 1 のツリー
+build/run-build-gos.sh build 16         # lunch comet-cur-user && m (フルビルド 50 分程度)
+build/run-build-gos.sh otatools 16
+build/run-build-gos.sh finalize 2026112700
+build/run-build-gos.sh release 2026112700
+```
+
+`release` の成果物は `$GOS_TREE/releases/<BUILD_NUMBER>/` に出力されます。
+
+ビルド番号は端末に入っている物より新しい値を使ってください。OTA のダウングレード判定は `post-timestamp` と `ro.build.date.utc` の比較で、**同じ値なら通ります**が、古い値は拒否されます。
+
+### 5. relocked 端末へ適用
+
+```bash
+adb reboot recovery
+# 端末で「Apply update from ADB」を選ぶ
+tools/sideload-ota.sh "$GOS_TREE/releases/<BN>/release-comet-<BN>/comet-ota_update-<BN>.zip"
+tools/verify-ksu.sh
+```
+
+`verify-ksu.sh` で `vbstate=yellow locked=1` と `ksud debug info` の `late_load: false` を確認します。
+
+## 署名鍵
+
+`$GOS_TREE/keys/comet/` に置く鍵一式は、このリポジトリには含まれません。自分で生成するか、バックアップから復元してください。
+
+| 鍵 | 役割 |
+|---|---|
+| `avb.pem` / `avb_pkmd.bin` | vbmeta 署名 (`SHA256_RSA4096`) と、bootloader へ焼く公開鍵 |
+| `releasekey.pk8/.x509.pem` | APK 署名 |
+| `platform`, `shared`, `media`, `bluetooth`, `networkstack`, `nfc`, `sdk_sandbox`, `gmscompat_lib` | 各 APK/APEX の署名 |
+| `id_ed25519(.pub)` | ビルド内で使用 |
+
+**relocked 端末へ OTA を適用し続けるには、初回 flash 時と同じ鍵一式が必要です。** `avb.pem` が変わると bootloader の鍵と一致しなくなり、OTA は適用できず、unlock して `avb_pkmd.bin` を焼き直す以外の復旧経路がなくなります。
+
+GrapheneOS は `keys/<device>/` の鍵を `script/generate-release.sh` が読みます。初回はツリーのルートで `script/generate-keys comet` で生成します。
+パスワードは空 (`run-build-gos.sh release` は `export password=\"\"` を設定します) です。
+
+## ライセンス
+
+- このリポジトリのスクリプトと差分: GPL-2.0-only
+- `ksud` バイナリ: KernelSU 由来。ライセンスは上流 KernelSU に準拠します。本リポジトリはバイナリを頒布しません。

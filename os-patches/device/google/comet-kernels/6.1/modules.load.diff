@@ -1,0 +1,106 @@
+diff --git a/grapheneos/system_dlkm.modules.load b/grapheneos/system_dlkm.modules.load
+index 2943be1..b603db4 100755
+--- a/grapheneos/system_dlkm.modules.load
++++ b/grapheneos/system_dlkm.modules.load
+@@ -2,8 +2,17 @@ kernel/arch/arm64/geniezone/gzvm.ko
+ kernel/kernel/kheaders.ko
+ kernel/mm/zsmalloc.ko
+ kernel/lib/crypto/libarc4.ko
++kernel/drivers/net/phy/smsc.ko
+ kernel/drivers/net/mii.ko
+ kernel/drivers/net/can/dev/can-dev.ko
++kernel/drivers/net/can/usb/usb_8dev.ko
++kernel/drivers/net/can/usb/esd_usb.ko
++kernel/drivers/net/can/usb/etas_es58x/etas_es58x.ko
++kernel/drivers/net/can/usb/gs_usb.ko
++kernel/drivers/net/can/usb/kvaser_usb/kvaser_usb.ko
++kernel/drivers/net/can/usb/mcba_usb.ko
++kernel/drivers/net/can/usb/peak_usb/peak_usb.ko
++kernel/drivers/net/can/usb/ucan.ko
+ kernel/drivers/net/can/vcan.ko
+ kernel/drivers/net/can/slcan/slcan.ko
+ kernel/drivers/net/ppp/ppp_generic.ko
+@@ -20,17 +29,74 @@ kernel/drivers/net/usb/asix.ko
+ kernel/drivers/net/usb/ax88179_178a.ko
+ kernel/drivers/net/usb/cdc_ether.ko
+ kernel/drivers/net/usb/cdc_eem.ko
++kernel/drivers/net/usb/smsc95xx.ko
++kernel/drivers/net/usb/rndis_host.ko
+ kernel/drivers/net/usb/usbnet.ko
+ kernel/drivers/net/usb/cdc_ncm.ko
++kernel/drivers/net/usb/qmi_wwan.ko
++kernel/drivers/net/usb/cdc_mbim.ko
+ kernel/drivers/net/usb/aqc111.ko
+ kernel/drivers/net/usb/r8153_ecm.ko
++kernel/drivers/usb/misc/ezusb.ko
+ kernel/drivers/usb/class/cdc-acm.ko
++kernel/drivers/usb/class/usblp.ko
++kernel/drivers/usb/class/cdc-wdm.ko
+ kernel/drivers/usb/serial/usbserial.ko
++kernel/drivers/usb/serial/aircable.ko
++kernel/drivers/usb/serial/ark3116.ko
++kernel/drivers/usb/serial/belkin_sa.ko
++kernel/drivers/usb/serial/ch341.ko
++kernel/drivers/usb/serial/cp210x.ko
++kernel/drivers/usb/serial/cyberjack.ko
++kernel/drivers/usb/serial/cypress_m8.ko
++kernel/drivers/usb/serial/digi_acceleport.ko
++kernel/drivers/usb/serial/empeg.ko
++kernel/drivers/usb/serial/f81232.ko
++kernel/drivers/usb/serial/f81534.ko
+ kernel/drivers/usb/serial/ftdi_sio.ko
++kernel/drivers/usb/serial/garmin_gps.ko
++kernel/drivers/usb/serial/ipaq.ko
++kernel/drivers/usb/serial/ipw.ko
++kernel/drivers/usb/serial/ir-usb.ko
++kernel/drivers/usb/serial/iuu_phoenix.ko
++kernel/drivers/usb/serial/keyspan.ko
++kernel/drivers/usb/serial/keyspan_pda.ko
++kernel/drivers/usb/serial/kl5kusb105.ko
++kernel/drivers/usb/serial/kobil_sct.ko
++kernel/drivers/usb/serial/mct_u232.ko
++kernel/drivers/usb/serial/metro-usb.ko
++kernel/drivers/usb/serial/mos7720.ko
++kernel/drivers/usb/serial/mos7840.ko
++kernel/drivers/usb/serial/mxuport.ko
++kernel/drivers/usb/serial/navman.ko
++kernel/drivers/usb/serial/omninet.ko
++kernel/drivers/usb/serial/opticon.ko
++kernel/drivers/usb/serial/option.ko
++kernel/drivers/usb/serial/oti6858.ko
++kernel/drivers/usb/serial/pl2303.ko
++kernel/drivers/usb/serial/qcaux.ko
++kernel/drivers/usb/serial/qcserial.ko
++kernel/drivers/usb/serial/quatech2.ko
++kernel/drivers/usb/serial/safe_serial.ko
++kernel/drivers/usb/serial/sierra.ko
++kernel/drivers/usb/serial/usb-serial-simple.ko
++kernel/drivers/usb/serial/spcp8x5.ko
++kernel/drivers/usb/serial/symbolserial.ko
++kernel/drivers/usb/serial/usb_wwan.ko
++kernel/drivers/usb/serial/ti_usb_3410_5052.ko
++kernel/drivers/usb/serial/upd78f0730.ko
++kernel/drivers/usb/serial/visor.ko
++kernel/drivers/usb/serial/whiteheat.ko
++kernel/drivers/usb/serial/xr_serial.ko
++kernel/drivers/usb/serial/xsens_mt.ko
+ kernel/drivers/bluetooth/hci_uart.ko
++kernel/drivers/bluetooth/btusb.ko
+ kernel/drivers/bluetooth/btsdio.ko
++kernel/drivers/bluetooth/btintel.ko
+ kernel/drivers/bluetooth/btbcm.ko
++kernel/drivers/bluetooth/btrtl.ko
+ kernel/drivers/bluetooth/btqca.ko
++kernel/drivers/bluetooth/btmtk.ko
+ kernel/net/8021q/8021q.ko
+ kernel/net/can/can.ko
+ kernel/net/can/can-raw.ko
+diff --git a/grapheneos/vendor_kernel_boot.modules.load b/grapheneos/vendor_kernel_boot.modules.load
+index 7675f6f..c30fb2f 100755
+--- a/grapheneos/vendor_kernel_boot.modules.load
++++ b/grapheneos/vendor_kernel_boot.modules.load
+@@ -213,3 +213,4 @@ extra/private/google-modules/radio/samsung/s5400/cp_pmic.ko
+ extra/private/google-modules/sensors/hall_sensor/hall_sensor.ko
+ extra/private/google-modules/touch/common/touch_bus_negotiator.ko
+ extra/private/google-modules/touch/common/touch_offload.ko
++kernelsu.ko

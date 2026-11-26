@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# kleaf-env.sh — NixOS上でGoogleプリビルトツールチェーン(AOSP/GS カーネルビルド)を動かすラッパー。
+#
+# 設計:
+#   - ホストルートを --dev-bind / / で丸ごと使い、/bin だけ work/fakebin に差し替える
+#   - fakebin は永続ディレクトリ(実体は nix store への symlink)なので、
+#     bazelが出力として作る /bin/* symlink がbwrap再起動後も無効化されない
+#   - /lib64/ld-linux-x86-64.so.2 はホストの nix-ld が解決済み
+#
+# 使い方: ./kleaf-env.sh <コマンド...>   (cwd を継承する)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+FAKEBIN="$ROOT/fakebin"
+
+if [ ! -x "$FAKEBIN/bash" ]; then
+  "$ROOT/mkfakebin.sh" >&2
+fi
+
+# ベンダーモジュール(gxp/edgetpu等)のMakefileが /usr/bin/git を直参照する。
+# ホストの /usr/bin は root 所有でファイル追加できないため、ディレクトリごと
+# 差し替える（NixOS の /usr/bin は env 程度しか無いので env も用意する）。
+FAKEUSRBIN="$ROOT/fakeusrbin"
+mkdir -p "$FAKEUSRBIN"
+if [ ! -e "$FAKEUSRBIN/env" ] && command -v env >/dev/null 2>&1; then
+  ln -sfn "$(readlink -f "$(command -v env)")" "$FAKEUSRBIN/env"
+fi
+if [ ! -e "$FAKEUSRBIN/git" ] && command -v git >/dev/null 2>&1; then
+  ln -sfn "$(readlink -f "$(command -v git)")" "$FAKEUSRBIN/git"
+fi
+
+# NixOS には /usr/include が無い。scripts/unifdef 等のホストツールビルドが
+# sys/types.h を要求するため glibc dev を bind する(run-build-los.sh と同一の方針)。
+GLIBC_DEV="$(nix eval --raw nixpkgs#glibc.dev 2>/dev/null)" || { echo "nix eval glibc.dev failed" >&2; exit 1; }
+GLIBC_OUT="$(nix eval --raw nixpkgs#glibc 2>/dev/null)" || { echo "nix eval glibc failed" >&2; exit 1; }
+
+exec bwrap \
+  --dev-bind / / \
+  --bind "$FAKEBIN" /bin \
+  --tmpfs /usr \
+  --bind "$FAKEUSRBIN" /usr/bin \
+  --ro-bind "$GLIBC_DEV/include" /usr/include \
+  --ro-bind "$GLIBC_OUT/lib" /usr/lib \
+  -- /bin/bash -c 'export LC_ALL=C LANG=C; exec "$@"' bash "$@"
