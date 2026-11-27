@@ -159,6 +159,18 @@ tools/verify-ksu.sh
 
 `verify-ksu.sh` で `vbstate=yellow locked=1` と `ksud debug info` の `late_load: false` を確認します。
 
+`2026112604` (udmabuf panic 修正) を適用する場合:
+
+```bash
+Z=$GOS_TREE/releases/2026112604/release-comet-2026112604/comet-ota_update-2026112604.zip
+# 端末が 2026112200 (2601〜2603 も同じ fingerprint) でも A/B OTA は pre-device のみ検証なのでそのまま通る
+ANDROID_SERIAL=<serial> tools/sideload-ota.sh "$Z"
+```
+
+適用後の確認 (Ghostty panic が消えたか) は
+[comet-gos-nixos-kernel/docs/udmabuf-panic-fix.md §6](https://github.com/kenh0u/comet-gos-nixos-kernel/blob/main/docs/udmabuf-panic-fix.md)
+の手順。
+
 ## 署名鍵
 
 `$GOS_TREE/keys/comet/` に置く鍵一式は、このリポジトリには含まれません。自分で生成するか、バックアップから復元してください。
