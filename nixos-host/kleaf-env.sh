@@ -34,11 +34,29 @@ fi
 GLIBC_DEV="$(nix eval --raw nixpkgs#glibc.dev 2>/dev/null)" || { echo "nix eval glibc.dev failed" >&2; exit 1; }
 GLIBC_OUT="$(nix eval --raw nixpkgs#glibc 2>/dev/null)" || { echo "nix eval glibc failed" >&2; exit 1; }
 
+# /usr/lib は glibc の .so に加えて gcc runtime (crtbeginS.o, libgcc, libgcc_s) への
+# symlink を並べた一時ディレクトリにする。clang は --rtlib=compiler-rt でもホスト用
+# リンクで /usr/lib/gcc/<triple>/<ver> を探すため (Ubuntu なら最初からある)。
+# 両方の triple 名 (nix: x86_64-unknown-linux-gnu, clang 既定: x86_64-pc-linux-gnu) で見せる。
+GCC_LIB="$(ls -d "$(nix eval --raw nixpkgs#gcc.cc)"/lib/gcc/*/15.* 2>/dev/null | head -1 || true)"
+USR_LIB_ARGS=(--ro-bind "$GLIBC_OUT/lib" /usr/lib)
+if [ -n "$GCC_LIB" ]; then
+  USRLIB="$(mktemp -d /tmp/kleaf-usrlib.XXXXXX)"
+  trap 'rm -rf "$USRLIB"' EXIT
+  ln -s "$GLIBC_OUT"/lib/* "$USRLIB"/
+  GCC_LIBDIR="$(nix eval --raw nixpkgs#gcc.cc.lib 2>/dev/null || true)"
+  [ -n "$GCC_LIBDIR" ] && ln -s "$GCC_LIBDIR"/lib/libgcc_s.so* "$USRLIB"/ 2>/dev/null || true
+  mkdir -p "$USRLIB/gcc/$(basename "$(dirname "$GCC_LIB")")" "$USRLIB/gcc/x86_64-pc-linux-gnu"
+  ln -s "$GCC_LIB" "$USRLIB/gcc/$(basename "$(dirname "$GCC_LIB")")/$(basename "$GCC_LIB")"
+  ln -s "$GCC_LIB" "$USRLIB/gcc/x86_64-pc-linux-gnu/$(basename "$GCC_LIB")"
+  USR_LIB_ARGS=(--ro-bind "$USRLIB" /usr/lib)
+fi
+
 exec bwrap \
   --dev-bind / / \
   --bind "$FAKEBIN" /bin \
   --tmpfs /usr \
   --bind "$FAKEUSRBIN" /usr/bin \
   --ro-bind "$GLIBC_DEV/include" /usr/include \
-  --ro-bind "$GLIBC_OUT/lib" /usr/lib \
+  "${USR_LIB_ARGS[@]}" \
   -- /bin/bash -c 'export LC_ALL=C LANG=C; exec "$@"' bash "$@"

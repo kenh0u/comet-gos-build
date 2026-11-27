@@ -11,13 +11,17 @@ OUT="${1:?usage: build-kernel.sh <dist_dir>}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 LOG="${LOG:-$OUT.log}"
 
-cd "$K/aosp" || exit 1
+cd "$K" || exit 1   # tools/bazel があるツリーのルート (aosp/ の中ではない)
+
+# bazel の action に渡る PATH。comet-gos-nixos-kernel の device.bazelrc は
+# --action_env=PATH を /home/kenhou 固定で書いているため、ここで上書きする。
+ACTION_PATH="/bin:/usr/bin:/usr/sbin:/usr/local/bin:/run/current-system/sw/bin:$HOME/.nix-profile/bin"
 mkdir -p "$OUT"
 export KLEAF_REPO_MANIFEST="${KLEAF_REPO_MANIFEST:-$K/aosp_manifest.xml}"
 timeout 2400 "${KLEAF_ENV:-$HERE/nixos-host/kleaf-env.sh}" ./tools/bazel run \
   --config=stamp --config=comet --lto=full --disable_slab_canary \
-  --spawn_strategy=processwrapper-sandbox \
-  //private/devices/google/comet:zumapro_comet_dist -- \
+  --action_env=PATH="$ACTION_PATH" \
+  //private/devices/google/comet:comet/dist -- \
   --dist_dir="$OUT" \
   2>&1 | tee "$LOG" | tail -3
 rc=${PIPESTATUS[0]}

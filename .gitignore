@@ -9,3 +9,5 @@ os-patches/vendor/google_devices/comet/ksud/ksud
 *.img
 *.zip
 dist/
+nixos-host/fakebin/
+nixos-host/fakeusrbin/

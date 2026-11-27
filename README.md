@@ -7,13 +7,20 @@ NixOS ホストでビルドし、relocked な `user` 端末へ Recovery の `adb
 
 > **検証状況**: `user` 版 `2026112603` を `flash-all.sh` (wipe + relock) で導入し、以後 Recovery からの無 wipe OTA を 3 回適用済み。
 > `verifiedbootstate=yellow`, `flash.locked=1` のまま KernelSU が full モードで動作しています。
+> `2026112604` (udmabuf panic 修正カーネル) はビルド・OTA 生成まで完了、**実機適用は未着手**。
 
 ## 含まれるもの
 
 ```
 build/run-build-gos.sh     GrapheneOS OS ビルドの bwrap ラッパー (build / otatools / finalize / release)
+build/build-gos.sh        同上の簡易版。BN を受けて build_number.txt を書いてから m (target-files + otatools)
+build/release-gos.sh      script/generate-release.sh を BN で実行 (ed25519 署名は手動、下記)
 build/build-kernel.sh      kleaf でカーネルをビルドして dist を出力
 nixos-host/                NixOS ホストで AOSP / kleaf を動かすための擬似 /bin 構築と bwrap ラッパー
+  kleaf-env.sh            カーネルビルド用 bwrap (/usr/lib に gcc runtime を見せる)
+  mkfakebin.sh            擬似 /bin を構築 (cp ラッパー込み)
+  cp-wrapper.sh           btrfs ACL で cp -p が EINVAL になる際のフォールバック
+tools/verify-kernel.sh    dist の vmlinux にパッチの目印文字列があるか確認 (シリーズ脱落検出)
 os-patches/                GrapheneOS 側に手で入れる差分
   device/google/comet-kernels/6.1/modules.load.diff   方案 C′ (kernelsu.ko を vendor_kernel_boot へ) + USB/CAN/BT ドライバ =m
   vendor/google_devices/comet/ksud/Android.bp         ksud を /system/bin/ksud として同梱
@@ -90,6 +97,12 @@ echo "PRODUCT_PACKAGES += ksud" >> "$V/comet.mk"
 `ksud` バイナリは同梱していません。使用する `kernelsu.ko` と同じバージョンの公式 release から `ksud-aarch64-linux-android` を入手し、`$V/ksud/ksud` に置いてください。
 検証に使った物は `SHA-256 8614de6cdc2233c71fd0d1c64381ea10fbe6658651bae9b5a8dab4fe08e6344b` です。
 
+**ビルド前にパッチの脱落を検出する** (`2026112601`〜`2603` は `0010`/`0011`/`0014` が抜けたままビルドされていました。
+
+```bash
+tools/verify-kernel.sh /path/to/dist
+```
+
 ### 4. OS をビルド
 
 ```bash
@@ -98,10 +111,40 @@ export GOS_TREE=/path/to/grapheneos     # 手順 1 のツリー
 build/run-build-gos.sh build 16         # lunch comet-cur-user && m (フルビルド 50 分程度)
 build/run-build-gos.sh otatools 16
 build/run-build-gos.sh finalize 2026112700
-build/run-build-gos.sh release 2026112700
+# target_files と otatools を releases/<BN>/ へ置いてから
+cp $GOS_TREE/out/target/product/comet/obj/PACKAGING/target_files_intermediates/comet-target_files.zip $GOS_TREE/releases/<BN>/
+cp $GOS_TREE/releases/<前回のBN>/comet-otatools.zip $GOS_TREE/releases/<BN>/   # 変更が無ければ流用可
+build/run-build-gos.sh release <BN>
+# または PROJ=... GOS_TREE=... build/build-gos.sh <BN> && build/release-gos.sh <BN>
 ```
 
-`release` の成果物は `$GOS_TREE/releases/<BUILD_NUMBER>/` に出力されます。
+`release` の成果物は `$GOS_TREE/releases/<BUILD_NUMBER>/release-comet-<BUILD_NUMBER>/` に出力されます。
+
+- **ビルド番号は `out/soong/build_number.txt` から読まれます** (`BUILD_NUMBER` 環境変数は kati で廃止済み)。
+  このファイルを変えないと fingerprint が変わらず、`2026112601`〜`2603` では全て `2026112200` のまま
+  配布されていました。`build-gos.sh` は BN をこのファイルに書いてからビルドします。
+- `generate-release.sh` の最後の `ssh-keygen -Y sign` は、鍵が `/dev/shm` に 0644 で置かれるため
+  「UNPROTECTED PRIVATE KEY FILE」で失敗します (zip は全て生成済み)。手動で署名します:
+
+  ```bash
+  K=$(mktemp -d /dev/shm/gos-sign.XXXX); cp $GOS_TREE/keys/comet/id_ed25519* $K/; chmod 600 $K/id_ed25519
+  ssh-keygen -Y sign -n "factory images" -f $K/id_ed25519 <release dir>/comet-install-<BN>.zip; rm -rf $K
+  ```
+
+### btrfs + 共有ユーザーの default ACL (詰まりどころ)
+
+ホームディレクトリに `default:user:<別ユーザー>:rwx` の ACL があると、配下の全ファイルに継承します。
+bwrap / bazel サンドボックス内ではその uid が unmapped になり、`cp -p` (toybox / coreutils 両方) の
+`setxattr` が `Invalid argument` で失敗します (`microdroid` の staging, kleaf の `modules.order` など)。
+
+```bash
+getfacl ~ | grep default            # あれば
+setfacl -R -k $GOS_TREE $KERNEL_TREE   # default ACL を除去 (out/ も含む。数分)
+setfacl -R -x u:<別ユーザー> $GOS_TREE $KERNEL_TREE
+```
+
+`nixos-host/cp-wrapper.sh` は「preserving permissions」で失敗した場合のみフォールバックする
+保険で、ACL そのものを消す方が確実です。
 
 ビルド番号は端末に入っている物より新しい値を使ってください。OTA のダウングレード判定は `post-timestamp` と `ro.build.date.utc` の比較で、**同じ値なら通ります**が、古い値は拒否されます。
 

@@ -51,4 +51,13 @@ if [ -d "$CU_DIR" ]; then
   done
 fi
 
+# cp ラッパー: btrfs の default ACL に未マップ uid があると、bwrap 内で cp -p の
+# setxattr が EINVAL になる。"preserving permissions" で失敗した場合のみ
+# mode/timestamps 保持の単純 copy にフォールバックする (fakebin/cp を上書き)。
+CU_DIR="$(dirname "$(readlink -f "$(command -v coreutils)")")"
+if [ -f "$ROOT/cp-wrapper.sh" ]; then
+  cp "$ROOT/cp-wrapper.sh" "$FAKEBIN/cp"; chmod +x "$FAKEBIN/cp"
+  printf '#!/bin/__nxsh\nexec %s/cp "$@"\n' "$CU_DIR/bin" > "$FAKEBIN/__nxrealcp"; chmod +x "$FAKEBIN/__nxrealcp"
+fi
+
 echo "OK: $FAKEBIN 構築完了 ($(ls "$FAKEBIN" | wc -l) エントリ)"
