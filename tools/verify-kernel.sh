@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# verify-kernel.sh <dist_dir> — dist の vmlinux にパッチの目印があるか確認する
-# (patches/aosp のシリーズがツリーから脱落したままビルドされる事故の検出用。
-#  2026112601〜2603 は 0010/0011/0013/0014 が抜けていた)
+# verify-kernel.sh <dist_dir> — dist の vmlinux にパッチの目印があるか、および
+# 全 .ko のモジュール署名・(適用済みの場合は)方案 C' modules.load を確認する。
 #
 # 環境変数 LLVM_BIN に clang prebuilt の bin/ を指すと逆アセンブルでの判定も行う。
 set -uo pipefail
@@ -38,5 +37,19 @@ func_calls irq_affinity_hint_proc_show 'bl.*copy_from_kernel_nofault' && ok "001
 # ___ratelimit を呼ぶかで判定 (0013 未適用なら drm_mode_prune_invalid は printk を直接呼ぶ)
 func_calls drm_mode_prune_invalid 'bl.*___ratelimit' && ok "0013 DRM prune log ratelimit" || opt "0013 DRM prune log ratelimit"
 func_calls udmabuf_vm_fault 'bl.*vmf_insert_pfn' && ok "0016 udmabuf vmf_insert_pfn" || miss "0016 udmabuf vmf_insert_pfn"
-[ $MISS -eq 0 ] || { echo "$MISS patch marker(s) missing from $V" >&2; exit 1; }
-echo "all required patch markers present in $V"
+
+# 全 .ko のモジュール署名チェック (未署名が残っていると lockdown 下で bootloop する)
+total_ko=0; unsigned_ko=0
+for ko in "$D"/*.ko; do
+	[ -f "$ko" ] || continue
+	total_ko=$((total_ko + 1))
+	tail -c 64 "$ko" | grep -qa '~Module signature appended~' || unsigned_ko=$((unsigned_ko + 1))
+done
+if [ "$total_ko" -gt 0 ] && [ "$unsigned_ko" -eq 0 ]; then
+	ok "module signatures ($total_ko/$total_ko signed)"
+else
+	miss "module signatures ($unsigned_ko/$total_ko unsigned; sign with build's signing_key.pem)"
+fi
+
+[ $MISS -eq 0 ] || { echo "$MISS check(s) failed for $D" >&2; exit 1; }
+echo "all required checks passed in $D"
