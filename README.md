@@ -171,6 +171,23 @@ ANDROID_SERIAL=<serial> tools/sideload-ota.sh "$Z"
 [comet-gos-nixos-kernel/docs/udmabuf-panic-fix.md §6](https://github.com/kenh0u/comet-gos-nixos-kernel/blob/main/docs/udmabuf-panic-fix.md)
 の手順。
 
+### 4b. radio (modem) を更新しないリリースを生成する (no-radio)
+
+本番機で現行の radio/baseband を維持したい場合は、`script/generate-release.sh` に `os-patches/script/generate-release.sh.diff` を適用し、`target_files.zip` から `modem`/`radio` と `version-baseband` 要件を除去してから `SKIP_RADIO=1` でリリースを生成します (OS フルビルドのやり直しは不要)。
+
+```bash
+git -C "$GOS_TREE/script" apply "$THIS_REPO/os-patches/script/generate-release.sh.diff"
+
+mkdir -p "$GOS_TREE/releases/${BN}-noradio"
+cp "$GOS_TREE/releases/$BN/comet-otatools.zip" "$GOS_TREE/releases/${BN}-noradio/"
+build/strip-radio-target-files.sh \
+  "$GOS_TREE/releases/$BN/comet-target_files.zip" \
+  "$GOS_TREE/releases/${BN}-noradio/comet-target_files.zip"
+
+SKIP_RADIO=1 PROJ=... GOS_TREE=... build/release-gos.sh "${BN}-noradio"
+tools/verify-noradio.sh "$GOS_TREE/releases/${BN}-noradio/release-comet-${BN}-noradio" "${BN}-noradio"
+```
+
 ## 署名鍵
 
 `$GOS_TREE/keys/comet/` に置く鍵一式は、このリポジトリには含まれません。自分で生成するか、バックアップから復元してください。
