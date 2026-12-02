@@ -25,6 +25,8 @@ os-patches/                GrapheneOS 側に手で入れる差分
   device/google/comet-kernels/6.1/modules.load.diff   方案 C′ (kernelsu.ko を vendor_kernel_boot へ) + USB/CAN/BT ドライバ =m
   vendor/google_devices/comet/ksud/Android.bp         ksud を /system/bin/ksud として同梱
   vendor/google_devices/comet/comet.mk.d/ksud.mk      PRODUCT_PACKAGES += ksud
+  frameworks/base/gmscompat-processes.diff            <processes> 定義アプリへ :gmscompat プロセスを自動登録 (Google アプリ等の INSTALL_FAILED_PROCESS_NOT_DEFINED 修正)
+  script/generate-release.sh.diff                     SKIP_RADIO=1 で radio を除外可能にする
 tools/sideload-ota.sh      relocked 端末へ OTA zip を sideload
 tools/verify-ksu.sh        端末の Verified Boot 状態と KSU の状態を出力
 ```

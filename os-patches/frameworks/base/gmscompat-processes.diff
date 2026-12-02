@@ -1,0 +1,47 @@
+diff --git a/services/core/java/com/android/server/pm/ext/GmsCompatPkgParsingHooks.java b/services/core/java/com/android/server/pm/ext/GmsCompatPkgParsingHooks.java
+index 756110b132f0..0bd9b0ecdf0c 100644
+--- a/services/core/java/com/android/server/pm/ext/GmsCompatPkgParsingHooks.java
++++ b/services/core/java/com/android/server/pm/ext/GmsCompatPkgParsingHooks.java
+@@ -7,9 +7,13 @@ import android.app.compat.gms.GmsCompat;
+ import android.content.pm.ServiceInfo;
+ import android.ext.PackageId;
+ import android.os.Bundle;
++import android.util.ArrayMap;
+ 
+ import com.android.internal.gmscompat.GmsCompatApp;
+ import com.android.internal.gmscompat.client.GmsCompatClientService;
++import com.android.internal.pm.parsing.pkg.PackageImpl;
++import com.android.internal.pm.pkg.component.ParsedProcess;
++import com.android.internal.pm.pkg.component.ParsedProcessImpl;
+ import com.android.internal.pm.pkg.component.ParsedService;
+ import com.android.internal.pm.pkg.component.ParsedServiceImpl;
+ import com.android.internal.pm.pkg.component.ParsedUsesPermissionImpl;
+@@ -17,6 +21,7 @@ import com.android.internal.pm.pkg.parsing.PackageParsingHooks;
+ import com.android.internal.pm.pkg.parsing.ParsingPackage;
+ 
+ import java.util.List;
++import java.util.Map;
+ 
+ public class GmsCompatPkgParsingHooks extends PackageParsingHooks {
+ 
+@@ -53,7 +58,19 @@ public class GmsCompatPkgParsingHooks extends PackageParsingHooks {
+             // thread, which can never complete since service init happens on the main thread too.
+             // Binding has to be synchronous when it's required for starting a service, since
+             // otherwise the app would crash.
+-            s.setProcessName(GmsCompat.gmsCompatProcessNameForPackage(pkgName));
++            String procName = GmsCompat.gmsCompatProcessNameForPackage(pkgName);
++            s.setProcessName(procName);
++            if (pkg instanceof PackageImpl pkgImpl) {
++                Map<String, ParsedProcess> procs = pkgImpl.getProcesses();
++                if (!procs.isEmpty() && !procs.containsKey(procName)) {
++                    ArrayMap<String, ParsedProcess> newProcs = new ArrayMap<>(procs.size() + 1);
++                    newProcs.putAll(procs);
++                    ParsedProcessImpl p = new ParsedProcessImpl();
++                    p.setName(procName);
++                    newProcs.put(procName, p);
++                    pkg.setProcesses(newProcs);
++                }
++            }
+         }
+ 
+         return s;
