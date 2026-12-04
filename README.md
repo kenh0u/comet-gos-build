@@ -3,11 +3,18 @@
 [comet-gos-nixos-kernel](https://github.com/kenh0u/comet-gos-nixos-kernel) のカーネルを組み込んだ GrapheneOS を、
 NixOS ホストでビルドし、relocked な `user` 端末へ Recovery の `adb sideload` で更新するまでに必要なものをまとめたリポジトリです。
 
-対象: Pixel 9 Pro Fold (`comet`), GrapheneOS `2026100600` (tag)
+対象: Pixel 9 Pro Fold (`comet`), GrapheneOS `2026113000` (Android 17 QPR2 / Linux `6.1.193`)
 
 > **検証状況**: `user` 版 `2026112603` を `flash-all.sh` (wipe + relock) で導入し、以後 Recovery からの無 wipe OTA を 3 回適用済み。
 > `verifiedbootstate=yellow`, `flash.locked=1` のまま KernelSU が full モードで動作しています。
 > `2026112604` (udmabuf panic 修正カーネル) はビルド・OTA 生成まで完了、**実機適用は未着手**。
+
+### Android 17 QPR2 (`2026113000`+) 向けの補足
+
+- `gmscompat-processes.diff`: 上流 `2026102100` 以降で `GmsCompatPkgParsingHooks.addProcesses()` が取り込まれたため不要（適用しないでください）。
+- `otatools.zip` の出力先: `out/target/product/comet/otatools.zip` ではなく `out/soong/.intermediates/build/make/tools/otatools_package/otatools-package/linux_glibc_x86_64/gen/otatools.zip` に生成されます。
+- `modules.load`: カーネル `dist/system_dlkm.modules.load` に既に USB/CAN/BT `.ko` と `kernel/drivers/kernelsu/kernelsu.ko` が含まれる場合、`modules.load.diff` は使わず `system_dlkm.modules.load` から `kernelsu.ko` 行を削除し、`vendor_kernel_boot.modules.load` に `kernelsu.ko` を追記してください。
+- `setfacl`: `microdroid` の staging 等での `cp -p` `EINVAL` を防ぐため、OS ビルド前に `GOS_TREE` 全体（`out/`・`.repo/` 除く）へ `setfacl -R -b` を実行してください。
 
 ## 含まれるもの
 

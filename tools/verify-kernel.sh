@@ -7,7 +7,8 @@ set -uo pipefail
 D="${1:?usage: verify-kernel.sh <dist_dir>}"
 V="$D/vmlinux"
 [ -f "$V" ] || { echo "no vmlinux in $D" >&2; exit 2; }
-LLVM_BIN="${LLVM_BIN:-$(ls -d "$(dirname "$D")"/../../grapheneos-kernel-6.1/prebuilts/clang/host/linux-x86/clang-*/bin 2>/dev/null | tail -1)}"
+LLVM_BIN="${LLVM_BIN:-$(ls -d "$(dirname "$D")"/../../grapheneos-kernel-6.1*/prebuilts/clang/host/linux-x86/clang-r*/bin 2>/dev/null | tail -1)}"
+[ -n "$LLVM_BIN" ] || LLVM_BIN="$(ls -d "$(dirname "$D")"/../../grapheneos-kernel-6.1*/prebuilts/clang/host/linux-x86/clang-*/bin 2>/dev/null | tail -1)"
 OD="${LLVM_BIN:+$LLVM_BIN/llvm-objdump}"
 NM="${LLVM_BIN:+$LLVM_BIN/llvm-nm}"
 [ -n "$NM" ] && [ -x "$NM" ] || NM="$(command -v llvm-nm || command -v nm || true)"
