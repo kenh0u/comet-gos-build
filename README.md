@@ -49,6 +49,16 @@ tools/verify-ksu.sh        端末の Verified Boot 状態と KSU の状態を出
 
 ## 手順
 
+以降の手順は、まず次の変数を設定してから進めます (fakebin/ fakeusrbin/ nixld-lib/ は各スクリプトが初回起動時に `COMET_GOS_WORK` 配下へ自動生成します)。
+
+```bash
+export THIS_REPO=/path/to/comet-gos-build                # このリポジトリの checkout
+export GOS_TREE=/path/to/grapheneos                       # 手順 1 の GrapheneOS ツリー
+export COMET_KERNEL_TREE=/path/to/grapheneos-kernel-6.1   # aosp/ と aosp_manifest.xml を含むカーネルツリー (手順 2)
+export COMET_GOS_WORK=/path/to/work                       # fakebin/ 等を置くスクラッチ
+export PROJ=$COMET_GOS_WORK                               # build-gos.sh / release-gos.sh が参照する名前 (中身は COMET_GOS_WORK と同じ)
+```
+
 ### 1. GrapheneOS ツリーを用意
 
 GrapheneOS の [build documentation](https://grapheneos.org/build) に従い、tag `2026113000` を checkout します。
@@ -70,7 +80,6 @@ repo sync -c -j16
 [comet-gos-nixos-kernel](https://github.com/kenh0u/comet-gos-nixos-kernel) の手順に従い、パッチと KernelSU ソースを適用したツリーを用意します。
 
 ```bash
-export COMET_KERNEL_TREE=/path/to/grapheneos-kernel-6.1   # aosp/ と aosp_manifest.xml を含むディレクトリ
 build/build-kernel.sh /path/to/dist
 ```
 
@@ -125,8 +134,6 @@ LLVM_BIN=$COMET_KERNEL_TREE/prebuilts/clang/host/linux-x86/clang-r487747c/bin \
 ### 4. OS をビルド
 
 ```bash
-export COMET_GOS_WORK=/path/to/work     # fakebin/ fakeusrbin/ nixld-lib/ を置くスクラッチ (run-build-gos.sh / build-gos.sh / release-gos.sh のいずれも初回起動時に自動生成する)
-export GOS_TREE=/path/to/grapheneos     # 手順 1 のツリー
 build/run-build-gos.sh build 16         # lunch comet-cur-user && m (フルビルド 50 分程度)
 build/run-build-gos.sh otatools 16
 build/run-build-gos.sh finalize 2026112700
@@ -134,7 +141,7 @@ build/run-build-gos.sh finalize 2026112700
 cp $GOS_TREE/out/target/product/comet/obj/PACKAGING/target_files_intermediates/comet-target_files.zip $GOS_TREE/releases/<BN>/
 cp $GOS_TREE/releases/<前回のBN>/comet-otatools.zip $GOS_TREE/releases/<BN>/   # 変更が無ければ流用可
 build/run-build-gos.sh release <BN>
-# または PROJ=... GOS_TREE=... build/build-gos.sh <BN> && build/release-gos.sh <BN>
+# または build/build-gos.sh <BN> && build/release-gos.sh <BN>
 ```
 
 `release` の成果物は `$GOS_TREE/releases/<BUILD_NUMBER>/release-comet-<BUILD_NUMBER>/` に出力されます。
@@ -158,8 +165,8 @@ bwrap / bazel サンドボックス内ではその uid が unmapped になり、
 
 ```bash
 getfacl ~ | grep default            # あれば
-setfacl -R -k $GOS_TREE $KERNEL_TREE   # default ACL を除去 (out/ も含む。数分)
-setfacl -R -x u:<別ユーザー> $GOS_TREE $KERNEL_TREE
+setfacl -R -k $GOS_TREE $COMET_KERNEL_TREE   # default ACL を除去 (out/ も含む。数分)
+setfacl -R -x u:<別ユーザー> $GOS_TREE $COMET_KERNEL_TREE
 ```
 
 `nixos-host/cp-wrapper.sh` は「preserving permissions」で失敗した場合のみフォールバックする
@@ -203,7 +210,7 @@ build/strip-radio-target-files.sh \
   "$GOS_TREE/releases/$BN/comet-target_files.zip" \
   "$GOS_TREE/releases/${BN}-noradio/comet-target_files.zip"
 
-SKIP_RADIO=1 PROJ=... GOS_TREE=... build/release-gos.sh "${BN}-noradio"
+SKIP_RADIO=1 build/release-gos.sh "${BN}-noradio"
 tools/verify-noradio.sh "$GOS_TREE/releases/${BN}-noradio/release-comet-${BN}-noradio" "${BN}-noradio"
 ```
 
