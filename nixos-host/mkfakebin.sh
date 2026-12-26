@@ -8,7 +8,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-FAKEBIN="$ROOT/fakebin"
+# 出力先は引数 or $FAKEBIN で指定できる (run-build-gos.sh は作業ディレクトリ
+# 配下の fakebin を使う)。既定は従来どおりこのスクリプトの隣。
+FAKEBIN="${1:-${FAKEBIN:-$ROOT/fakebin}}"
 mkdir -p "$FAKEBIN"
 
 NIX_BASH="$(readlink -f "$(command -v bash)")"
@@ -60,5 +62,17 @@ if [ -f "$ROOT/cp-wrapper.sh" ]; then
   cp "$ROOT/cp-wrapper.sh" "$FAKEBIN/cp"; chmod +x "$FAKEBIN/cp"
   printf '#!/bin/__nxsh\nexec %s/cp "$@"\n' "$CU_DIR" > "$FAKEBIN/__nxrealcp"; chmod +x "$FAKEBIN/__nxrealcp"
 fi
+
+# fakeusrbin: /usr/bin に bind する最小限の実体 (env と git)。
+# shebang (#!/usr/bin/env) の解決に env が要り、ベンダーモジュールの
+# Makefile 等は /usr/bin/git を直参照する。fakebin の隣に作る
+# (kleaf-env.sh の $ROOT/fakeusrbin と同じ場所になる)。
+FAKEUSRBIN="${FAKEUSRBIN:-$(dirname "$FAKEBIN")/fakeusrbin}"
+mkdir -p "$FAKEUSRBIN"
+for p in env git; do
+  if [ ! -e "$FAKEUSRBIN/$p" ] && command -v "$p" >/dev/null 2>&1; then
+    ln -sfn "$(readlink -f "$(command -v "$p")")" "$FAKEUSRBIN/$p"
+  fi
+done
 
 echo "OK: $FAKEBIN 構築完了 ($(ls "$FAKEBIN" | wc -l) エントリ)"

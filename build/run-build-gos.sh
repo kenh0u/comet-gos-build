@@ -23,12 +23,14 @@ JOBS="${2:-16}"
 
 FAKEBIN="${FAKEBIN:-$PROJ/fakebin}"
 FAKEUSRBIN="${FAKEUSRBIN:-$PROJ/fakeusrbin}"
-[ -x "$FAKEBIN/bash" ] || "$(cd "$(dirname "$0")/.." && pwd)/nixos-host/mkfakebin.sh"
+NIXOS_HOST="$(cd "$(dirname "$0")/.." && pwd)/nixos-host"
+[ -x "$FAKEBIN/bash" ] || FAKEUSRBIN="$FAKEUSRBIN" "$NIXOS_HOST/mkfakebin.sh" "$FAKEBIN"
 
 GLIBC_DEV="$(nix eval --raw nixpkgs#glibc.dev 2>/dev/null)" || { echo "nix eval glibc.dev failed" >&2; exit 1; }
 GLIBC_OUT="$(nix eval --raw nixpkgs#glibc 2>/dev/null)" || { echo "nix eval glibc failed" >&2; exit 1; }
 NIXLD_REAL="$(readlink -f /run/current-system/sw/share/nix-ld/lib)"
 NIXLD_SHIM="${NIXLD_SHIM:-$PROJ/nixld-lib}"
+[ -e "$NIXLD_SHIM/libc.so.6" ] || "$NIXOS_HOST/mknixldlib.sh" "$NIXLD_SHIM"
 
 MODE="${1:-shell}"
 GOS_SCRIPT="${GOS_SCRIPT:-}"
