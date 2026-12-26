@@ -5,6 +5,11 @@
 # share/nix-ld/lib) の上にこのディレクトリを bind して、libxml2 だけを
 # 見せないようにする (nix-ld 同梱の libxml2 が AOSP ホストツールと競合
 # するための回避)。中身は実 lib への symlink 群で、libxml2* のみ除外する。
+#
+# symlink の向き先は readlink -f で実体 (nix store 内のパス) まで解決する。
+# lib ディレクトリ内のパスをそのまま指すと、bind で同ディレクトリに
+# 重ねたときにリンクが自分自身を指して ELOOP になり、bwrap 内で
+# nix-ld 経由のバイナリ (ninja 等の prebuilt) が全て起動しなくなる。
 set -euo pipefail
 
 OUT="${1:-${NIXLD_SHIM:-$(cd "$(dirname "$0")" && pwd)/nixld-lib}}"
@@ -14,6 +19,6 @@ mkdir -p "$OUT"
 for f in "$SRC"/*; do
   b="$(basename "$f")"
   case "$b" in libxml2*) continue ;; esac
-  ln -sfn "$f" "$OUT/$b"
+  ln -sfn "$(readlink -f "$f")" "$OUT/$b"
 done
 echo "OK: $OUT 構築完了 ($(ls "$OUT" | wc -l) エントリ, libxml2 を除く)"

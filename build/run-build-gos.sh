@@ -30,7 +30,20 @@ GLIBC_DEV="$(nix eval --raw nixpkgs#glibc.dev 2>/dev/null)" || { echo "nix eval 
 GLIBC_OUT="$(nix eval --raw nixpkgs#glibc 2>/dev/null)" || { echo "nix eval glibc failed" >&2; exit 1; }
 NIXLD_REAL="$(readlink -f /run/current-system/sw/share/nix-ld/lib)"
 NIXLD_SHIM="${NIXLD_SHIM:-$PROJ/nixld-lib}"
-[ -e "$NIXLD_SHIM/libc.so.6" ] || "$NIXOS_HOST/mknixldlib.sh" "$NIXLD_SHIM"
+# shim の有無は ld.so で判定する (nix-ld の lib に libc.so.6 は無く、
+# それで判定すると毎回作り直しになる)。旧形式の shim (リンク先が
+# $NIXLD_REAL 配下で、bind すると bwrap 内で自己参照になる) が残って
+# いたら作り直す。外から見ると旧形式のリンクも正常に解決してしまう
+# ため、-e の判定だけでは検出できない。
+nixld_shim_ok=0
+if [ -e "$NIXLD_SHIM/ld.so" ]; then
+  nixld_shim_ok=1
+  for l in "$NIXLD_SHIM"/*; do
+    t="$(readlink "$l" 2>/dev/null)" || continue
+    case "$t" in "$NIXLD_REAL"/*) nixld_shim_ok=0; break ;; esac
+  done
+fi
+[ "$nixld_shim_ok" = 1 ] || "$NIXOS_HOST/mknixldlib.sh" "$NIXLD_SHIM"
 
 MODE="${1:-shell}"
 GOS_SCRIPT="${GOS_SCRIPT:-}"
