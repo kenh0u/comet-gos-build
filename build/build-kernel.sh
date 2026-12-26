@@ -15,8 +15,8 @@ LOG="${LOG:-$OUT.log}"
 
 cd "$K" || exit 1   # tools/bazel があるツリーのルート (aosp/ の中ではない)
 
-# bazel の action に渡る PATH。comet-gos-nixos-kernel の device.bazelrc は
-# --action_env=PATH を /home/kenhou 固定で書いているため、ここで上書きする。
+# bazel の action に渡る PATH は、ツリー側の bazelrc の設定に依存しない
+# ようここで明示する (NixOS ホスト向けの標準的な並び)。
 ACTION_PATH="/bin:/usr/bin:/usr/sbin:/usr/local/bin:/run/current-system/sw/bin:$HOME/.nix-profile/bin"
 mkdir -p "$OUT"
 export KLEAF_REPO_MANIFEST="${KLEAF_REPO_MANIFEST:-$K/aosp_manifest.xml}"
