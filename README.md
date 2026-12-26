@@ -141,7 +141,11 @@ build/run-build-gos.sh finalize 2026112700
 cp $GOS_TREE/out/target/product/comet/obj/PACKAGING/target_files_intermediates/comet-target_files.zip $GOS_TREE/releases/<BN>/
 cp $GOS_TREE/releases/<前回のBN>/comet-otatools.zip $GOS_TREE/releases/<BN>/   # 変更が無ければ流用可
 build/run-build-gos.sh release <BN>
-# または build/build-gos.sh <BN> && build/release-gos.sh <BN>
+# または、簡易版スクリプトでも releases/<BN>/ への配置は同じ手順が要る
+# build/build-gos.sh <BN>
+# cp /out/target/product/comet/obj/PACKAGING/target_files_intermediates/comet-target_files.zip /releases/<BN>/
+# cp /releases/<前回のBN>/comet-otatools.zip /releases/<BN>/   # 変更が無ければ流用可
+# build/release-gos.sh <BN>
 ```
 
 `release` の成果物は `$GOS_TREE/releases/<BUILD_NUMBER>/release-comet-<BUILD_NUMBER>/` に出力されます。
