@@ -13,7 +13,7 @@ NixOS ホストでビルドし、relocked な `user` 端末へ Recovery の `adb
 
 - `gmscompat-processes.diff` は上流 `2026102100` 以降で本家取り込み済みのため廃止し、`archive/legacy-os-patches/` へ移した（適用しないでください）。
 - `otatools.zip` の出力先: `out/target/product/comet/otatools.zip` ではなく `out/soong/.intermediates/build/make/tools/otatools_package/otatools-package/linux_glibc_x86_64/gen/otatools.zip` に生成されます。
-- `modules.load`: カーネル `dist/system_dlkm.modules.load` に既に USB/CAN/BT `.ko` と `kernel/drivers/kernelsu/kernelsu.ko` が含まれる場合、`modules.load.diff` は使わず `system_dlkm.modules.load` から `kernelsu.ko` 行を削除し、`vendor_kernel_boot.modules.load` に `kernelsu.ko` を追記してください。
+- `modules.load`: 現行カーネルの kleaf `dist` には USB/CAN/BT `.ko` と `kernel/drivers/kernelsu/kernelsu.ko` が既に含まれます。`modules.load.diff` (A5 分の追記) は使わず、手順 3 の `modules.load-ksu.diff` で `kernelsu.ko` 行を `system_dlkm` から `vendor_kernel_boot` へ移してください。
 - `setfacl`: `microdroid` の staging 等での `cp -p` `EINVAL` を防ぐため、OS ビルド前に `GOS_TREE` 全体（`out/`・`.repo/` 除く）へ `setfacl -R -b` を実行してください。
 
 ## 含まれるもの
@@ -25,12 +25,14 @@ build/release-gos.sh      script/generate-release.sh を BN で実行 (ed25519 �
 build/build-kernel.sh      kleaf でカーネルをビルドして dist を出力
 nixos-host/                NixOS ホストで AOSP / kleaf を動かすための擬似 /bin 構築と bwrap ラッパー
   kleaf-env.sh            カーネルビルド用 bwrap (/usr/lib に gcc runtime を見せる)
-  mkfakebin.sh            擬似 /bin を構築 (cp ラッパー込み)
+  mkfakebin.sh            擬似 /bin を構築 (cp ラッパー込み)。出力先を引数で指定可、fakeusrbin も作る
+  mknixldlib.sh           nixld-lib shim を構築 (libxml2 を除く symlink 群)
   cp-wrapper.sh           btrfs ACL で cp -p が EINVAL になる際のフォールバック
 tools/verify-kernel.sh    dist の vmlinux にパッチの目印文字列があるか確認 (シリーズ脱落検出)
+tools/sign-dist.sh        dist 内の未署名 .ko をこのビルドの鍵で署名
 os-patches/                GrapheneOS 側に手で入れる差分
   device/google/comet-kernels/6.1/modules.load.diff   USB/CAN/BT ドライバ =m 分の modules.load 追記
-  device/google/comet-kernels/6.1/modules.load-ksu.diff 方案 C′ (kernelsu.ko を vendor_kernel_boot へ) の 1 行のみ (上と分離)
+  device/google/comet-kernels/6.1/modules.load-ksu.diff 方案 C′: kernelsu.ko 行を system_dlkm から vendor_kernel_boot へ移す
   vendor/google_devices/comet/ksud/Android.bp         ksud を /system/bin/ksud として同梱
   vendor/google_devices/comet/comet.mk.d/ksud.mk      PRODUCT_PACKAGES += ksud
   script/generate-release.sh.diff                     SKIP_RADIO=1 で radio を除外可能にする
@@ -71,13 +73,14 @@ export COMET_KERNEL_TREE=/path/to/grapheneos-kernel-6.1   # aosp/ と aosp_manif
 build/build-kernel.sh /path/to/dist
 ```
 
-ビルド後、**未署名の `.ko` をこのビルドの鍵で署名します** (手順は comet-gos-nixos-kernel の
-[署名鍵の罠](https://github.com/kenh0u/comet-gos-nixos-kernel/blob/main/docs/ksud-self-restore.md) を参照。
-ビルド毎に鍵が新規生成されるため、署名前に必ず退避してください)。
+ビルド後、**未署名の `.ko` をこのビルドの鍵で署名します** (背景は comet-gos-nixos-kernel の
+[署名鍵の罠](https://github.com/kenh0u/comet-gos-nixos-kernel/blob/main/docs/ksud-self-restore.md) を参照)。
+kleaf ビルドでは DDK 由来の vendor モジュールが未署名のまま dist に入ります。
+`tools/sign-dist.sh` が bazel-out からこのビルドの `certs/signing_key.pem` と
+`scripts/sign-file` を探して未署名分を署名します (鍵はビルド毎に新規生成されます)。
 
 ```bash
-# dist 内の未署名 .ko を、このビルドの scripts/sign-file と certs/signing_key で署名する
-# (退避した鍵が Image に埋め込まれていることを確認してから)
+tools/sign-dist.sh /path/to/dist
 ```
 
 ### 3. dist を OS ツリーへ反映
@@ -87,15 +90,20 @@ DIST=/path/to/dist
 CK=$GOS_TREE/device/google/comet-kernels/6.1/grapheneos
 cp -f "$DIST"/* "$CK"/          # dist の中身をフラットにコピー (Image.lz4, .ko, modules.load 等)
 git -C "$GOS_TREE/device/google/comet-kernels/6.1" apply \
-  "$THIS_REPO/os-patches/device/google/comet-kernels/6.1/modules.load.diff"
+  "$THIS_REPO/os-patches/device/google/comet-kernels/6.1/modules.load-ksu.diff"
 ```
+
+`modules.load-ksu.diff` は `kernelsu.ko` 行を `system_dlkm.modules.load` から
+`vendor_kernel_boot.modules.load` 末尾へ移す差分です (方案 C′)。
+`modules.load.diff` (A5 モジュール行の追記) は、kleaf の dist に A5 の行が
+含まれていない場合 (prebuilt カーネル流用時など) にだけ使います。
 
 dist のコピーで `modules.load` が上書きされるため、その**後**に差分を適用します。
 `.ko` は Image と同一ビルドのもので揃えます (別ビルドの鍵で署名された物が混ざると lockdown で insmod が EPERM になります)。
 
 ### 3b. OS 側に ksud を同梱
 
-`os-patches/vendor/google_devices/comet/` を OS ツリーの `vendor/google_devices/comet/` へコピーし、`comet.mk` の末尾に `PRODUCT_PACKAGES += ksud` を追記します。
+`os-patches/vendor/google_devices/comet/ksud/` を OS ツリーの `vendor/google_devices/comet/` へコピーし、`comet.mk` の末尾に `PRODUCT_PACKAGES += ksud` を追記します。`os-patches/.../comet.mk.d/ksud.mk` は同じ行を `.d` 断片として置く代替形です (生成物の `comet.mk` を編集したくない場合)。追記と併用しないでください。
 
 ```bash
 V=$GOS_TREE/vendor/google_devices/comet
@@ -106,16 +114,17 @@ echo "PRODUCT_PACKAGES += ksud" >> "$V/comet.mk"
 `ksud` バイナリは同梱していません。使用する `kernelsu.ko` と同じバージョンの公式 release から `ksud-aarch64-linux-android` を入手し、`$V/ksud/ksud` に置いてください。
 検証に使った物は `SHA-256 8614de6cdc2233c71fd0d1c64381ea10fbe6658651bae9b5a8dab4fe08e6344b` です。
 
-**ビルド前にパッチの脱落を検出する** (`2026112601`〜`2603` は `0010`/`0011`/`0014` が抜けたままビルドされていました。
+**手順 3 の反映後にパッチの脱落を検出する** (`2026112601`〜`2603` は旧 `0010`/`0011`/`0014` (現 A2/A4/A3) が抜けたままビルドされていました)。対象は手順 2 で署名し手順 3 で `modules.load` を編集した dist です。`LLVM_BIN` にはカーネルツリーの prebuilt clang の bin を指してください (未指定時の既定 `/aosp-out-host-bin` は OS ビルド環境内でしか存在しません)。
 
 ```bash
-tools/verify-kernel.sh /path/to/dist
+LLVM_BIN=$COMET_KERNEL_TREE/prebuilts/clang/host/linux-x86/clang-r487747c/bin \
+  tools/verify-kernel.sh $GOS_TREE/device/google/comet-kernels/6.1/grapheneos
 ```
 
 ### 4. OS をビルド
 
 ```bash
-export COMET_GOS_WORK=/path/to/work     # fakebin/ と nixld-lib/ を置くスクラッチディレクトリ
+export COMET_GOS_WORK=/path/to/work     # fakebin/ fakeusrbin/ nixld-lib/ を置くスクラッチ (初回起動時に自動生成)
 export GOS_TREE=/path/to/grapheneos     # 手順 1 のツリー
 build/run-build-gos.sh build 16         # lunch comet-cur-user && m (フルビルド 50 分程度)
 build/run-build-gos.sh otatools 16
