@@ -7,7 +7,7 @@
 #   - bwrap再起動後も同一のパス構成が保たれる(bazel出力のsymlink検証が壊れない)
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")" && pwd)"
 FAKEBIN="$ROOT/fakebin"
 mkdir -p "$FAKEBIN"
 
@@ -56,8 +56,9 @@ fi
 # mode/timestamps 保持の単純 copy にフォールバックする (fakebin/cp を上書き)。
 CU_DIR="$(dirname "$(readlink -f "$(command -v coreutils)")")"
 if [ -f "$ROOT/cp-wrapper.sh" ]; then
+  rm -f "$FAKEBIN/cp"  # a symlink into the nix store; cp would write through it
   cp "$ROOT/cp-wrapper.sh" "$FAKEBIN/cp"; chmod +x "$FAKEBIN/cp"
-  printf '#!/bin/__nxsh\nexec %s/cp "$@"\n' "$CU_DIR/bin" > "$FAKEBIN/__nxrealcp"; chmod +x "$FAKEBIN/__nxrealcp"
+  printf '#!/bin/__nxsh\nexec %s/cp "$@"\n' "$CU_DIR" > "$FAKEBIN/__nxrealcp"; chmod +x "$FAKEBIN/__nxrealcp"
 fi
 
 echo "OK: $FAKEBIN 構築完了 ($(ls "$FAKEBIN" | wc -l) エントリ)"

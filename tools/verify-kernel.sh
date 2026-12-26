@@ -31,13 +31,10 @@ func_calls() {
 	"$OD" -d "$V" --start-address=0x$a --stop-address=$(printf '0x%x' $((0x$a+0x400))) 2>/dev/null | grep -qE "$pat"
 }
 # KernelSU は LKM (kernelsu.ko) なので vmlinux には乗らない。dist の .ko で確認。
-if ls "$D"/kernelsu.ko >/dev/null 2>&1; then ok "0005-0009 KernelSU (kernelsu.ko in dist)"; else miss "0005-0009 KernelSU (kernelsu.ko)"; fi
-has_str "leaking; ratelimited" && ok "0010/0014 filemap_unaccount_folio ratelimit" || miss "0010/0014 filemap_unaccount_folio ratelimit"
-func_calls irq_affinity_hint_proc_show 'bl.*copy_from_kernel_nofault' && ok "0011 irq affinity_hint copy_from_kernel_nofault" || miss "0011 irq affinity_hint copy_from_kernel_nofault"
-# 0013: static な ratelimit state はローカルシンボルに出ないため、ratelimit を置いた関数が
-# ___ratelimit を呼ぶかで判定 (0013 未適用なら drm_mode_prune_invalid は printk を直接呼ぶ)
-func_calls drm_mode_prune_invalid 'bl.*___ratelimit' && ok "0013 DRM prune log ratelimit" || opt "0013 DRM prune log ratelimit"
-func_calls udmabuf_vm_fault 'bl.*vmf_insert_pfn' && ok "0016 udmabuf vmf_insert_pfn" || miss "0016 udmabuf vmf_insert_pfn"
+if ls "$D"/kernelsu.ko >/dev/null 2>&1; then ok "A7 KernelSU (kernelsu.ko in dist)"; else miss "A7 KernelSU (kernelsu.ko)"; fi
+has_str "leaking; ratelimited" && ok "A2/A3 filemap_unaccount_folio ratelimit" || miss "A2/A3 filemap_unaccount_folio ratelimit"
+func_calls irq_affinity_hint_proc_show 'bl.*copy_from_kernel_nofault' && ok "A4 irq affinity_hint copy_from_kernel_nofault" || miss "A4 irq affinity_hint copy_from_kernel_nofault"
+func_calls udmabuf_vm_fault 'bl.*vmf_insert_pfn' && ok "A1 udmabuf vmf_insert_pfn" || miss "A1 udmabuf vmf_insert_pfn"
 
 # 全 .ko のモジュール署名チェック (未署名が残っていると lockdown 下で bootloop する)
 total_ko=0; unsigned_ko=0
@@ -46,6 +43,12 @@ for ko in "$D"/*.ko; do
 	total_ko=$((total_ko + 1))
 	tail -c 64 "$ko" | grep -qa '~Module signature appended~' || unsigned_ko=$((unsigned_ko + 1))
 done
+# modules.load チェック (方案 C': kernelsu.ko が vendor_kernel_boot 側に載っているか)
+for ml in "$D"/vendor_kernel_boot.modules.load; do
+	[ -f "$ml" ] || continue
+	if grep -qx 'kernelsu.ko' "$ml"; then ok "modules.load: kernelsu.ko in vendor_kernel_boot.modules.load"; else miss "modules.load: kernelsu.ko not in vendor_kernel_boot.modules.load"; fi
+done
+
 if [ "$total_ko" -gt 0 ] && [ "$unsigned_ko" -eq 0 ]; then
 	ok "module signatures ($total_ko/$total_ko signed)"
 else

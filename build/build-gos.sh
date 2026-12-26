@@ -13,4 +13,4 @@ export LC_ALL=C LANG=C
 bwrap --dev-bind / / --bind "$FAKEBIN" /bin --tmpfs /usr --bind "$FAKEUSRBIN" /usr/bin \
   --ro-bind "$GLIBC_DEV/include" /usr/include --ro-bind "$GLIBC_OUT/lib" /usr/lib \
   --ro-bind "$NIXLD_SHIM" "$NIXLD_REAL" \
-  -- /bin/bash -c "cd '$ROOT' && source build/envsetup.sh && lunch comet-cur-user && export BUILD_NUMBER=$BN && mkdir -p out/soong && printf "%s\\n" "$BN" > out/soong/build_number.txt && m -j$JOBS vendorbootimage vendorkernelbootimage target-files-package otatools-package"
+  -- /bin/bash -c "cd '$ROOT' && source build/envsetup.sh && lunch comet-cur-user && export BUILD_NUMBER=$BN && mkdir -p out/soong && printf '%s\\n' '$BN' > out/soong/build_number.txt && m -j$JOBS vendorbootimage vendorkernelbootimage target-files-package otatools-package"

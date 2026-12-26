@@ -42,7 +42,6 @@ GCC_LIB="$(ls -d "$(nix eval --raw nixpkgs#gcc.cc)"/lib/gcc/*/15.* 2>/dev/null |
 USR_LIB_ARGS=(--ro-bind "$GLIBC_OUT/lib" /usr/lib)
 if [ -n "$GCC_LIB" ]; then
   USRLIB="$(mktemp -d /tmp/kleaf-usrlib.XXXXXX)"
-  trap 'rm -rf "$USRLIB"' EXIT
   ln -s "$GLIBC_OUT"/lib/* "$USRLIB"/
   GCC_LIBDIR="$(nix eval --raw nixpkgs#gcc.cc.lib 2>/dev/null || true)"
   [ -n "$GCC_LIBDIR" ] && ln -s "$GCC_LIBDIR"/lib/libgcc_s.so* "$USRLIB"/ 2>/dev/null || true
@@ -52,7 +51,7 @@ if [ -n "$GCC_LIB" ]; then
   USR_LIB_ARGS=(--ro-bind "$USRLIB" /usr/lib)
 fi
 
-exec bwrap \
+bwrap \
   --dev-bind / / \
   --bind "$FAKEBIN" /bin \
   --tmpfs /usr \
@@ -60,3 +59,6 @@ exec bwrap \
   --ro-bind "$GLIBC_DEV/include" /usr/include \
   "${USR_LIB_ARGS[@]}" \
   -- /bin/bash -c 'export LC_ALL=C LANG=C; exec "$@"' bash "$@"
+rc=$?
+[ -n "${USRLIB:-}" ] && rm -rf "$USRLIB"
+exit $rc

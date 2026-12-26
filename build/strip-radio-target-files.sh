@@ -3,8 +3,8 @@
 # Usage: strip-radio-target-files.sh <input-target_files.zip> <output-target_files.zip>
 set -euo pipefail
 
-IN="${1:?input target_files.zip}"
-OUT="${2:?output target_files.zip}"
+IN="$(readlink -f "${1:?input target_files.zip}")"
+OUT="$(readlink -f "${2:?output target_files.zip}")"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT

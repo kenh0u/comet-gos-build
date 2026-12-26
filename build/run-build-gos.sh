@@ -20,11 +20,10 @@ set -o pipefail
 PROJ="${COMET_GOS_WORK:?set COMET_GOS_WORK to a scratch dir holding fakebin/ and nixld-lib/}"
 ROOT="${GOS_TREE:?set GOS_TREE to the GrapheneOS source tree}"
 JOBS="${2:-16}"
-BN="${2:-$(date +%Y%m%d)00}"
 
 FAKEBIN="${FAKEBIN:-$PROJ/fakebin}"
 FAKEUSRBIN="${FAKEUSRBIN:-$PROJ/fakeusrbin}"
-[ -x "$FAKEBIN/bash" ] || "$PROJ/mkfakebin.sh"
+[ -x "$FAKEBIN/bash" ] || "$(cd "$(dirname "$0")/.." && pwd)/nixos-host/mkfakebin.sh"
 
 GLIBC_DEV="$(nix eval --raw nixpkgs#glibc.dev 2>/dev/null)" || { echo "nix eval glibc.dev failed" >&2; exit 1; }
 GLIBC_OUT="$(nix eval --raw nixpkgs#glibc 2>/dev/null)" || { echo "nix eval glibc failed" >&2; exit 1; }

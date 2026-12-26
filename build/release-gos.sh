@@ -6,7 +6,7 @@ ROOT="${GOS_TREE:?set GOS_TREE to the GrapheneOS source tree}"
 FAKEBIN="$PROJ/fakebin"; FAKEUSRBIN="$PROJ/fakeusrbin"; NIXLD_SHIM="$PROJ/nixld-lib"
 GLIBC_DEV="$(nix eval --raw nixpkgs#glibc.dev)"; GLIBC_OUT="$(nix eval --raw nixpkgs#glibc)"
 NIXLD_REAL="$(readlink -f /run/current-system/sw/share/nix-ld/lib)"
-BN="${1:?build number}"; JOBS="${2:-16}"
+BN="${1:?build number}"
 export LC_ALL=C LANG=C
 bwrap --dev-bind / / --bind "$FAKEBIN" /bin --tmpfs /usr --bind "$FAKEUSRBIN" /usr/bin \
   --ro-bind "$GLIBC_DEV/include" /usr/include --ro-bind "$GLIBC_OUT/lib" /usr/lib \
