@@ -7,3 +7,14 @@ index 7675f6f..c30fb2f 100755
  extra/private/google-modules/touch/common/touch_bus_negotiator.ko
  extra/private/google-modules/touch/common/touch_offload.ko
 +kernelsu.ko
+diff --git a/grapheneos/system_dlkm.modules.load b/grapheneos/system_dlkm.modules.load
+--- a/grapheneos/system_dlkm.modules.load
++++ b/grapheneos/system_dlkm.modules.load
+@@ -97,7 +97,6 @@
+ kernel/drivers/bluetooth/btrtl.ko
+ kernel/drivers/bluetooth/btqca.ko
+ kernel/drivers/bluetooth/btmtk.ko
+-kernel/drivers/kernelsu/kernelsu.ko
+ kernel/net/8021q/8021q.ko
+ kernel/net/can/can.ko
+ kernel/net/can/can-raw.ko
