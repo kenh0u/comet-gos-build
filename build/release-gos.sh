@@ -14,6 +14,7 @@ nixld_shim_ok=0
 if [ -e "$NIXLD_SHIM/ld.so" ]; then
   nixld_shim_ok=1
   for l in "$NIXLD_SHIM"/*; do
+    [ -e "$l" ] || { nixld_shim_ok=0; break; }
     t="$(readlink "$l" 2>/dev/null)" || continue
     case "$t" in "$NIXLD_REAL"/*) nixld_shim_ok=0; break ;; esac
   done

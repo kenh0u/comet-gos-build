@@ -34,11 +34,13 @@ NIXLD_SHIM="${NIXLD_SHIM:-$PROJ/nixld-lib}"
 # それで判定すると毎回作り直しになる)。旧形式の shim (リンク先が
 # $NIXLD_REAL 配下で、bind すると bwrap 内で自己参照になる) が残って
 # いたら作り直す。外から見ると旧形式のリンクも正常に解決してしまう
-# ため、-e の判定だけでは検出できない。
+# ため、リンク先が $NIXLD_REAL 配下かどうかで判定する。リンク先の
+# 実体が GC 等で消えたリンク切れも作り直しの対象にする。
 nixld_shim_ok=0
 if [ -e "$NIXLD_SHIM/ld.so" ]; then
   nixld_shim_ok=1
   for l in "$NIXLD_SHIM"/*; do
+    [ -e "$l" ] || { nixld_shim_ok=0; break; }
     t="$(readlink "$l" 2>/dev/null)" || continue
     case "$t" in "$NIXLD_REAL"/*) nixld_shim_ok=0; break ;; esac
   done
