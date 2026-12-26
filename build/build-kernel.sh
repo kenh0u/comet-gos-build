@@ -5,6 +5,8 @@
 #   環境変数:
 #     COMET_KERNEL_TREE  aosp/ を含む kernel tree (必須)
 #     KLEAF_ENV          kleaf-env.sh のパス (既定: この repo の nixos-host/kleaf-env.sh)
+#     BUILD_TIMEOUT      bazel 実行の timeout 秒数 (既定: 7200。--lto=full の
+#                        フルビルドは遅い端末では 2400 秒を超えるため)
 set -uo pipefail
 K="${COMET_KERNEL_TREE:?set COMET_KERNEL_TREE to the kernel tree containing aosp/}"
 OUT="${1:?usage: build-kernel.sh <dist_dir>}"
@@ -18,7 +20,7 @@ cd "$K" || exit 1   # tools/bazel があるツリーのルート (aosp/ の中�
 ACTION_PATH="/bin:/usr/bin:/usr/sbin:/usr/local/bin:/run/current-system/sw/bin:$HOME/.nix-profile/bin"
 mkdir -p "$OUT"
 export KLEAF_REPO_MANIFEST="${KLEAF_REPO_MANIFEST:-$K/aosp_manifest.xml}"
-timeout 2400 "${KLEAF_ENV:-$HERE/nixos-host/kleaf-env.sh}" ./tools/bazel run \
+timeout "${BUILD_TIMEOUT:-7200}" "${KLEAF_ENV:-$HERE/nixos-host/kleaf-env.sh}" ./tools/bazel run \
   --config=stamp --config=comet --lto=full --disable_slab_canary \
   --action_env=PATH="$ACTION_PATH" \
   //private/devices/google/comet:comet/dist -- \
