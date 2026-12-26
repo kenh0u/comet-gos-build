@@ -20,6 +20,9 @@ miss() { echo "  MISSING  $1"; MISS=$((MISS+1)); }
 # vmlinux 内の文字列リテラル (strings | grep だと SIGPIPE+pipefail で偽陰性になるため grep -a を使う)
 has_str() { grep -a -qF -- "$1" "$V"; }
 # func_calls <symbol> <callee-regex>: <symbol> の先頭 0x400 bytes 内に <callee> への bl があるか
+# grep -q は一致した時点で終了するため、pipefail 下では llvm-objdump が
+# SIGPIPE で死んで「一致したのに不合格」になる (has_str と同じ問題)。
+# grep -E >/dev/null で objdump の出力まで読み切る。
 func_calls() {
 	local sym="$1" pat="$2" a
 	if [ -z "$NM" ] || [ -z "$OD" ]; then
@@ -28,7 +31,7 @@ func_calls() {
 	fi
 	a=$("$NM" "$V" | awk -v n="$sym" '$2=="t" && $3==n{print $1; exit}' | tr -d ':')
 	[ -n "$a" ] || { echo "  (symbol $sym not found)" >&2; return 1; }
-	"$OD" -d "$V" --start-address=0x$a --stop-address=$(printf '0x%x' $((0x$a+0x400))) 2>/dev/null | grep -qE "$pat"
+	"$OD" -d "$V" --start-address=0x$a --stop-address=$(printf '0x%x' $((0x$a+0x400))) 2>/dev/null | grep -E "$pat" >/dev/null
 }
 # KernelSU は LKM (kernelsu.ko) なので vmlinux には乗らない。dist の .ko で確認。
 if ls "$D"/kernelsu.ko >/dev/null 2>&1; then ok "A7 KernelSU (kernelsu.ko in dist)"; else miss "A7 KernelSU (kernelsu.ko)"; fi
