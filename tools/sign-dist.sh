@@ -11,8 +11,8 @@ set -euo pipefail
 
 D="$(cd "$1" && pwd)"
 KTREE="${COMET_KERNEL_TREE:-$(cd "$(dirname "$0")/../.." && pwd)/kernel_pixel_6.1}"
-SIGN_FILE="${SIGN_FILE:-$(find -L "$KTREE/out/bazel" -path '*kernel_aarch64*' -name sign-file -type f 2>/dev/null | head -1)}"
-SIGN_KEY="${SIGN_KEY:-$(find -L "$KTREE/out/bazel" -path '*kernel_aarch64/certs*' -name signing_key.pem 2>/dev/null | head -1)}"
+SIGN_FILE="${SIGN_FILE:-$(find -L "$KTREE/out/bazel" -path '*kernel_aarch64*' -name sign-file -type f 2>/dev/null | head -1 || true)}"
+SIGN_KEY="${SIGN_KEY:-$(find -L "$KTREE/out/bazel" -path '*kernel_aarch64/certs*' -name signing_key.pem 2>/dev/null | head -1 || true)}"
 SIGN_X509="${SIGN_X509:-${SIGN_KEY%.pem}.x509}"
 { [ -n "$SIGN_FILE" ] && [ -x "$SIGN_FILE" ] && [ -f "$SIGN_KEY" ] && [ -f "$SIGN_X509" ]; } || {
   echo "signing key / sign-file not found under $KTREE/out/bazel (set SIGN_FILE/SIGN_KEY/SIGN_X509)" >&2; exit 1; }
