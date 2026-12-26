@@ -8,6 +8,7 @@ NixOS ホストでビルドし、relocked な `user` 端末へ Recovery の `adb
 > **検証状況**: `user` 版 `2026112603` を `flash-all.sh` (wipe + relock) で導入し、以後 Recovery からの無 wipe OTA を 3 回適用済み。
 > `verifiedbootstate=yellow`, `flash.locked=1` のまま KernelSU が full モードで動作しています。
 > `2026112604` (udmabuf panic 修正カーネル) はビルド・OTA 生成まで完了、**実機適用は未着手**。
+> `2026113000` 系はカーネル側の検証 (kleaf ビルド、署名、`verify-kernel.sh` 全項目 ok) まで完了していますが、**OS ビルドと実機ブート確認は未実施**です。
 
 ### Android 17 QPR2 (`2026113000`+) 向けの補足
 
@@ -34,7 +35,6 @@ os-patches/                GrapheneOS 側に手で入れる差分
   device/google/comet-kernels/6.1/modules.load.diff   USB/CAN/BT ドライバ =m 分の modules.load 追記
   device/google/comet-kernels/6.1/modules.load-ksu.diff 方案 C′: kernelsu.ko 行を system_dlkm から vendor_kernel_boot へ移す
   vendor/google_devices/comet/ksud/Android.bp         ksud を /system/bin/ksud として同梱
-  vendor/google_devices/comet/comet.mk.d/ksud.mk      PRODUCT_PACKAGES += ksud
   script/generate-release.sh.diff                     SKIP_RADIO=1 で radio を除外可能にする
 tools/sideload-ota.sh      relocked 端末へ OTA zip を sideload
 tools/verify-ksu.sh        端末の Verified Boot 状態と KSU の状態を出力
@@ -42,7 +42,8 @@ tools/verify-ksu.sh        端末の Verified Boot 状態と KSU の状態を出
 
 ## 前提
 
-- NixOS ホスト (`bwrap`, `nix`, `adb`, `fastboot` が使えること)
+- NixOS ホスト (`bwrap`, `nix`, `adb`, `fastboot`, `python3` が使えること。`mkfakebin.sh` は `python3` が無いと警告だけで進み、後段の kleaf が途中で失敗する)
+- nix-ld が有効なこと (`run-build-gos.sh` 等が `/run/current-system/sw/share/nix-ld/lib` を前提にする)
 - GrapheneOS のビルドに必要なディスク容量 (ツリー + `out/` で 150GB 程度)
 - 署名鍵一式 (`keys/comet/`)。**このリポジトリには含まれません** (下記「署名鍵」参照)
 
@@ -52,7 +53,7 @@ tools/verify-ksu.sh        端末の Verified Boot 状態と KSU の状態を出
 
 GrapheneOS の [build documentation](https://grapheneos.org/build) に従い、tag `2026113000` を checkout します。
 このタグの manifest では `vendor/google_devices/comet` は repo 管理下にありません。
-adevtool (`vendor/adevtool`, manifest で `17df3b79` に固定) で生成します。
+adevtool (`vendor/adevtool`, manifest で `b1c5b441` に固定) で生成します。
 `vendor/google_devices/comet/adevtool-version-check.mk` が adevtool の revision を検証するため、生成に使う adevtool は manifest の物を使ってください。
 
 ```bash
@@ -103,7 +104,7 @@ dist のコピーで `modules.load` が上書きされるため、その**後**�
 
 ### 3b. OS 側に ksud を同梱
 
-`os-patches/vendor/google_devices/comet/ksud/` を OS ツリーの `vendor/google_devices/comet/` へコピーし、`comet.mk` の末尾に `PRODUCT_PACKAGES += ksud` を追記します。`os-patches/.../comet.mk.d/ksud.mk` は同じ行を `.d` 断片として置く代替形です (生成物の `comet.mk` を編集したくない場合)。追記と併用しないでください。
+`os-patches/vendor/google_devices/comet/ksud/` を OS ツリーの `vendor/google_devices/comet/` へコピーし、`comet.mk` の末尾に `PRODUCT_PACKAGES += ksud` を追記します。これが唯一の正規手順です。生成される `comet.mk` は `comet.mk.d/*.mk` を読み込まないため、`.d` 断片として置いても `ksud` はイメージに入りません (以前置いていた代替形は削除しました)。
 
 ```bash
 V=$GOS_TREE/vendor/google_devices/comet
@@ -114,7 +115,7 @@ echo "PRODUCT_PACKAGES += ksud" >> "$V/comet.mk"
 `ksud` バイナリは同梱していません。使用する `kernelsu.ko` と同じバージョンの公式 release から `ksud-aarch64-linux-android` を入手し、`$V/ksud/ksud` に置いてください。
 検証に使った物は `SHA-256 8614de6cdc2233c71fd0d1c64381ea10fbe6658651bae9b5a8dab4fe08e6344b` です。
 
-**手順 3 の反映後にパッチの脱落を検出する** (`2026112601`〜`2603` は旧 `0010`/`0011`/`0014` (現 A2/A4/A3) が抜けたままビルドされていました)。対象は手順 2 で署名し手順 3 で `modules.load` を編集した dist です。`LLVM_BIN` にはカーネルツリーの prebuilt clang の bin を指してください (未指定時の既定 `/aosp-out-host-bin` は OS ビルド環境内でしか存在しません)。
+**手順 3 の反映後にパッチの脱落を検出する** (`2026112601`〜`2603` は旧 `0010`/`0011`/`0014` (現 A2/A4/A3) が抜けたままビルドされていました)。対象は手順 2 で署名し手順 3 で `modules.load` を編集した dist です。`LLVM_BIN` にはカーネルツリーの prebuilt clang の bin を指してください (未指定時は dist の親ディレクトリから `../../grapheneos-kernel-6.1*/prebuilts/clang/host/linux-x86/clang-*/bin` を探索します。ツリーの配置が違う場合は明示してください)。
 
 ```bash
 LLVM_BIN=$COMET_KERNEL_TREE/prebuilts/clang/host/linux-x86/clang-r487747c/bin \
@@ -124,7 +125,7 @@ LLVM_BIN=$COMET_KERNEL_TREE/prebuilts/clang/host/linux-x86/clang-r487747c/bin \
 ### 4. OS をビルド
 
 ```bash
-export COMET_GOS_WORK=/path/to/work     # fakebin/ fakeusrbin/ nixld-lib/ を置くスクラッチ (初回起動時に自動生成)
+export COMET_GOS_WORK=/path/to/work     # fakebin/ fakeusrbin/ nixld-lib/ を置くスクラッチ (run-build-gos.sh / build-gos.sh / release-gos.sh のいずれも初回起動時に自動生成する)
 export GOS_TREE=/path/to/grapheneos     # 手順 1 のツリー
 build/run-build-gos.sh build 16         # lunch comet-cur-user && m (フルビルド 50 分程度)
 build/run-build-gos.sh otatools 16
