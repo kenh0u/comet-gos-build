@@ -1,3 +1,16 @@
+From: kenh0u <21225079+kenh0u@users.noreply.github.com>
+Date: Fri, 26 Dec 2026 10:00:00 +0900
+Subject: [PATCH] script: allow skipping radio images in generate-release.sh
+
+Devices whose radio/baseband must stay at the version already on the
+device cannot use a release built from a target-files package that
+pins version-baseband. Honour SKIP_RADIO=1 and do not require the
+baseband image in that case.
+
+Applies to the GrapheneOS platform tree (script/).
+Signed-off-by: kenh0u <21225079+kenh0u@users.noreply.github.com>
+
+---
 diff --git a/generate-release.sh b/generate-release.sh
 index 5e0ab45..087681d 100755
 --- a/generate-release.sh

@@ -11,7 +11,7 @@ NixOS ホストでビルドし、relocked な `user` 端末へ Recovery の `adb
 
 ### Android 17 QPR2 (`2026113000`+) 向けの補足
 
-- `gmscompat-processes.diff`: 上流 `2026102100` 以降で `GmsCompatPkgParsingHooks.addProcesses()` が取り込まれたため不要（適用しないでください）。
+- `gmscompat-processes.diff` は上流 `2026102100` 以降で本家取り込み済みのため廃止し、`archive/legacy-os-patches/` へ移した（適用しないでください）。
 - `otatools.zip` の出力先: `out/target/product/comet/otatools.zip` ではなく `out/soong/.intermediates/build/make/tools/otatools_package/otatools-package/linux_glibc_x86_64/gen/otatools.zip` に生成されます。
 - `modules.load`: カーネル `dist/system_dlkm.modules.load` に既に USB/CAN/BT `.ko` と `kernel/drivers/kernelsu/kernelsu.ko` が含まれる場合、`modules.load.diff` は使わず `system_dlkm.modules.load` から `kernelsu.ko` 行を削除し、`vendor_kernel_boot.modules.load` に `kernelsu.ko` を追記してください。
 - `setfacl`: `microdroid` の staging 等での `cp -p` `EINVAL` を防ぐため、OS ビルド前に `GOS_TREE` 全体（`out/`・`.repo/` 除く）へ `setfacl -R -b` を実行してください。
@@ -29,10 +29,10 @@ nixos-host/                NixOS ホストで AOSP / kleaf を動かすための
   cp-wrapper.sh           btrfs ACL で cp -p が EINVAL になる際のフォールバック
 tools/verify-kernel.sh    dist の vmlinux にパッチの目印文字列があるか確認 (シリーズ脱落検出)
 os-patches/                GrapheneOS 側に手で入れる差分
-  device/google/comet-kernels/6.1/modules.load.diff   方案 C′ (kernelsu.ko を vendor_kernel_boot へ) + USB/CAN/BT ドライバ =m
+  device/google/comet-kernels/6.1/modules.load.diff   USB/CAN/BT ドライバ =m 分の modules.load 追記
+  device/google/comet-kernels/6.1/modules.load-ksu.diff 方案 C′ (kernelsu.ko を vendor_kernel_boot へ) の 1 行のみ (上と分離)
   vendor/google_devices/comet/ksud/Android.bp         ksud を /system/bin/ksud として同梱
   vendor/google_devices/comet/comet.mk.d/ksud.mk      PRODUCT_PACKAGES += ksud
-  frameworks/base/gmscompat-processes.diff            <processes> 定義アプリへ :gmscompat プロセスを自動登録 (Google アプリ等の INSTALL_FAILED_PROCESS_NOT_DEFINED 修正)
   script/generate-release.sh.diff                     SKIP_RADIO=1 で radio を除外可能にする
 tools/sideload-ota.sh      relocked 端末へ OTA zip を sideload
 tools/verify-ksu.sh        端末の Verified Boot 状態と KSU の状態を出力
@@ -48,14 +48,14 @@ tools/verify-ksu.sh        端末の Verified Boot 状態と KSU の状態を出
 
 ### 1. GrapheneOS ツリーを用意
 
-GrapheneOS の [build documentation](https://grapheneos.org/build) に従い、tag `2026100600` を checkout します。
+GrapheneOS の [build documentation](https://grapheneos.org/build) に従い、tag `2026113000` を checkout します。
 このタグの manifest では `vendor/google_devices/comet` は repo 管理下にありません。
 adevtool (`vendor/adevtool`, manifest で `17df3b79` に固定) で生成します。
 `vendor/google_devices/comet/adevtool-version-check.mk` が adevtool の revision を検証するため、生成に使う adevtool は manifest の物を使ってください。
 
 ```bash
 mkdir -p ~/src/grapheneos && cd ~/src/grapheneos
-repo init -u https://github.com/GrapheneOS/platform_manifest.git -b tags/2026100600
+repo init -u https://github.com/GrapheneOS/platform_manifest.git -b tags/2026113000
 repo sync -c -j16
 # vendor/google_devices/comet を adevtool で生成 (GrapheneOS の build ドキュメント参照)
 ```

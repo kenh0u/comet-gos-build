@@ -95,12 +95,3 @@ index 2943be1..b603db4 100755
  kernel/net/8021q/8021q.ko
  kernel/net/can/can.ko
  kernel/net/can/can-raw.ko
-diff --git a/grapheneos/vendor_kernel_boot.modules.load b/grapheneos/vendor_kernel_boot.modules.load
-index 7675f6f..c30fb2f 100755
---- a/grapheneos/vendor_kernel_boot.modules.load
-+++ b/grapheneos/vendor_kernel_boot.modules.load
-@@ -213,3 +213,4 @@ extra/private/google-modules/radio/samsung/s5400/cp_pmic.ko
- extra/private/google-modules/sensors/hall_sensor/hall_sensor.ko
- extra/private/google-modules/touch/common/touch_bus_negotiator.ko
- extra/private/google-modules/touch/common/touch_offload.ko
-+kernelsu.ko
