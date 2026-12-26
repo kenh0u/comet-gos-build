@@ -51,6 +51,11 @@ if [ -n "$GCC_LIB" ]; then
   USR_LIB_ARGS=(--ro-bind "$USRLIB" /usr/lib)
 fi
 
+# USRLIB の後始末は trap で行う (set -e のままでは bwrap の失敗時に
+# rm まで届かず /tmp/kleaf-usrlib.* が残るため)。
+trap '[ -n "${USRLIB:-}" ] && rm -rf "$USRLIB"' EXIT
+
+set +e
 bwrap \
   --dev-bind / / \
   --bind "$FAKEBIN" /bin \
@@ -60,5 +65,4 @@ bwrap \
   "${USR_LIB_ARGS[@]}" \
   -- /bin/bash -c 'export LC_ALL=C LANG=C; exec "$@"' bash "$@"
 rc=$?
-[ -n "${USRLIB:-}" ] && rm -rf "$USRLIB"
 exit $rc
